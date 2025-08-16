@@ -1,0 +1,142 @@
+
+🔧 1. Advanced UPDATE Query Using CASE...END
+Task: Update loyalty points for customers based on age.
+       Hint : age <25 then add 10 loyalty points
+              age between 25 and 40 then add 20 loyalty points
+              otherwise add 5 loyalty points
+
+
+UPDATE customers
+SET loyalty_points = CASE 
+    WHEN age < 25 THEN loyalty_points + 10
+    WHEN age BETWEEN 25 AND 40 THEN loyalty_points + 20
+    ELSE loyalty_points + 5
+END;
+
+📊 2. Aggregates, Date Functions, GROUP BY, Window Functions with CASE...END
+Task: Get total order value per country and classify sales category.
+    Hint: Sales category Criteria
+               sum(order_value) >100000 then "High"
+               sum(order_Value) between 50000 and 100000 then "medium"
+               other wise Low
+SELECT 
+    c.country,
+    SUM(o.order_value) AS total_sales,
+    CASE 
+        WHEN SUM(o.order_value) > 100000 THEN 'High'
+        WHEN SUM(o.order_value) BETWEEN 50000 AND 100000 THEN 'Medium'
+        ELSE 'Low'
+    END AS sales_category
+FROM orders o
+JOIN customers c ON o.customer_id = c.customer_id
+GROUP BY c.country;
+
+🔄 3. Pivot with Different Tables
+Task: Pivot total order quantity per payment method.
+ Hint:Payment_method = 'credit card" then add qty(Group) as Credit_card_qty
+      payment_method = 'paypal' then  add qty(Group) as pay_pal_qty
+      payment_method = 'cash' then add qty (group) as cash_qty
+
+SELECT 
+    customer_id,
+    SUM(CASE WHEN payment_method = 'Credit Card' THEN quantity ELSE 0 END) AS credit_card_qty,
+    SUM(CASE WHEN payment_method = 'PayPal' THEN quantity ELSE 0 END) AS paypal_qty,
+    SUM(CASE WHEN payment_method = 'Cash' THEN quantity ELSE 0 END) AS cash_qty
+FROM orders
+GROUP BY customer_id;
+
+🔍 4. JOIN with Subqueries and GROUP BY (Task 3)
+Task: (Joins with Subquery) Find top 3 customers by total order value and Customer_id (using Rank).
+  Hint: Write an SQL query to retrieve the top 3 customers who have spent the highest total amount across all their orders.
+
+SELECT customer_id, total_value
+FROM (
+    SELECT o.customer_id, SUM(o.order_value) AS total_value,
+           RANK() OVER (ORDER BY SUM(o.order_value) DESC) AS rank
+    FROM orders o
+    GROUP BY o.customer_id
+) AS ranked_customers
+WHERE rank <= 3;
+
+🔍 5. Additional JOIN with Subqueries (Task 4)
+Task: Find products that have been ordered more than the average quantity.
+
+Hint : Write an SQL query to identify products that are ordered in quantities higher than the average order quantity across all products. 
+
+SELECT p.product_id, p.product_name, SUM(o.quantity) AS total_qty
+FROM products p
+JOIN orders o ON o.product_id = p.product_id
+GROUP BY p.product_id, p.product_name
+HAVING SUM(o.quantity) > (
+    SELECT AVG(quantity) FROM orders
+);
+
+🛠️ 6. Stored Procedure with IN Parameter
+Task: Get all orders for a specific customer using customer_id
+     Hint : stored in procedures using In parameter
+
+DELIMITER //
+
+CREATE PROCEDURE GetCustomerOrders(IN cid INT)
+BEGIN
+    SELECT * FROM orders WHERE customer_id = cid;
+END //
+
+DELIMITER ;
+
+Call it:
+CALL GetCustomerOrders(101);
+
+🔁 7. Stored Procedure with INOUT Parameter
+Task: Return the total spending of a customer.
+Hint : stored in procedure using in out parameter and then return the spending customers
+
+DELIMITER //
+
+CREATE PROCEDURE GetCustomerSpending(IN cid INT, INOUT total DECIMAL(10,2))
+BEGIN
+    SELECT SUM(order_value) INTO total FROM orders WHERE customer_id = cid;
+END //
+
+DELIMITER ;
+
+Call it:
+SET @spend = 0;
+CALL GetCustomerSpending(101, @spend);
+SELECT @spend;
+
+🔐 8. BEFORE INSERT Trigger
+Task: Automatically set loyalty points to 0 if NULL on insert.
+ Hint: apply triggers using before insert
+
+DELIMITER //
+
+CREATE TRIGGER before_insert_customer
+BEFORE INSERT ON customers
+FOR EACH ROW
+BEGIN
+    IF NEW.loyalty_points IS NULL THEN
+        SET NEW.loyalty_points = 0;
+    END IF;
+END //
+
+DELIMITER ;
+
+🔐 9. AFTER INSERT Trigger
+Task: After a new order is inserted, deduct quantity from product stock.
+ HInt: apply triggers using after insert(Insert event)
+ 
+Hint2: In the concept of triggers, when an event is inserted using an AFTER INSERT trigger, the corresponding data should be updated in the secondary table.
+
+DELIMITER //
+
+CREATE TRIGGER after_insert_order
+AFTER INSERT ON orders
+FOR EACH ROW
+BEGIN
+    UPDATE products
+    SET stock_quantity = stock_quantity - NEW.quantity
+    WHERE product_id = NEW.product_id;
+END //
+
+DELIMITER ;
